@@ -1,3 +1,4 @@
+
 export interface LLPINResult {
   llpin: string;
   isValid: boolean;
@@ -29,11 +30,11 @@ export function validateLLPIN(input: string): LLPINResult {
     };
   }
 
-  if (!/^[A-Z0-9]{7}$/.test(llpin)) {
+  if (!/^[A-Z]{3}-\d{4}$/.test(llpin)) {
     return {
       llpin,
       isValid: false,
-      message: `Invalid LLPIN format. Expected 7 alphanumeric characters; received ${llpin.length} characters.`,
+      message: "Invalid LLPIN format. Expected 3 letters, a hyphen, and 4 digits (AAA-1234).",
       unavailableDetails,
     };
   }
@@ -41,8 +42,7 @@ export function validateLLPIN(input: string): LLPINResult {
   return {
     llpin,
     isValid: true,
-    message:
-      "LLPIN format matches the assumed 7-character pattern. Official MCA registration has not been verified.",
+    message: "LLPIN matches the requested format. Official MCA registration has not been verified.",
     unavailableDetails,
   };
 }

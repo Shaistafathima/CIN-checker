@@ -14,22 +14,31 @@ import {
 
 import { validateCIN } from "./utils/cinParser";
 import { validateLLPIN } from "./utils/llpinValidator";
+import {
+  detectIdentifierType,
+  findDuplicateIndexes,
+  normalizeIdentifier,
+  getCollapsedErrorReason,
+  type IdentifierType,
+} from "./utils/identifierUtils";
 import "./App.css";
-
-type IdentifierType = "CIN" | "LLPIN";
 
 type ValidationResult =
   | ReturnType<typeof validateCIN>
-  | ReturnType<typeof validateLLPIN>;
+  | ReturnType<typeof validateLLPIN>
+  | {
+      isValid: false;
+      message: string;
+    };
 
 interface BatchResult {
   number: string;
   type: IdentifierType;
   result: ValidationResult;
+  duplicate: boolean;
 }
 
 function App() {
-  const [type, setType] = useState<IdentifierType>("CIN");
   const [input, setInput] = useState("");
   const [results, setResults] = useState<BatchResult[]>([]);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -39,26 +48,39 @@ function App() {
 
     const lines = input
       .split(/\r?\n/)
-      .map((line) => line.trim())
+      .map((line) => normalizeIdentifier(line))
       .filter((line) => line.length > 0);
 
-    const validationResults = lines.map((number) => ({
-      number,
-      type,
-      result:
-        type === "CIN"
-          ? validateCIN(number)
-          : validateLLPIN(number),
-    }));
+    const duplicateIndexes = new Set(findDuplicateIndexes(lines));
+
+    const validationResults: BatchResult[] = lines.map(
+      (number, index) => {
+        const type = detectIdentifierType(number);
+
+        let result: ValidationResult;
+
+        if (type === "CIN") {
+          result = validateCIN(number);
+        } else if (type === "LLPIN") {
+          result = validateLLPIN(number);
+        } else {
+          result = {
+            isValid: false,
+            message:
+              "Unrecognised input. Expected a 21-character CIN or an LLPIN in AAA-1234 format.",
+          };
+        }
+
+        return {
+          number,
+          type,
+          result,
+          duplicate: duplicateIndexes.has(index),
+        };
+      }
+    );
 
     setResults(validationResults);
-    setCopiedIndex(null);
-  }
-
-  function handleTypeChange(newType: IdentifierType) {
-    setType(newType);
-    setInput("");
-    setResults([]);
     setCopiedIndex(null);
   }
 
@@ -70,15 +92,15 @@ function App() {
 
   function handleExample() {
     setInput(
-      type === "CIN"
-        ? [
-            "L17110MH1973PLC019786",
-            "U74999DL2020PTC123456",
-            "INVALID123",
-          ].join("\n")
-        : ["AAA1234", "AAB1234", "INVALID"].join("\n")
+      [
+        "L17110MH1973PLC019786",
+        "AAA-1234",
+        "INVALID123",
+      ].join("\n")
     );
+
     setResults([]);
+    setCopiedIndex(null);
   }
 
   async function handleCopy(item: BatchResult, index: number) {
@@ -86,6 +108,7 @@ function App() {
       `${item.type}: ${item.number}`,
       `Status: ${item.result.isValid ? "Valid" : "Invalid"}`,
       `Reason: ${item.result.message}`,
+      item.duplicate ? "Duplicate: Yes" : "Duplicate: No",
     ].join("\n");
 
     try {
@@ -99,6 +122,16 @@ function App() {
   const total = results.length;
   const valid = results.filter((item) => item.result.isValid).length;
   const invalid = total - valid;
+
+  const cinResultFor = (item: BatchResult) =>
+    item.type === "CIN" && item.result.isValid
+      ? (item.result as ReturnType<typeof validateCIN>)
+      : null;
+
+  const llpinResultFor = (item: BatchResult) =>
+    item.type === "LLPIN" && item.result.isValid
+      ? (item.result as ReturnType<typeof validateLLPIN>)
+      : null;
 
   return (
     <div className="app">
@@ -132,15 +165,15 @@ function App() {
           </p>
 
           <h1>
-            Verify your corporate
+            CIN &amp; LLPIN
             <br />
-            <span>identity numbers.</span>
+            <span>Checker</span>
           </h1>
 
           <p className="subtitle">
             Validate multiple Company Identification Numbers
             and Limited Liability Partnership Identification
-            Numbers at once.
+            Numbers together. Each line is detected automatically.
           </p>
         </section>
 
@@ -148,7 +181,7 @@ function App() {
           <div className="checker-heading">
             <div>
               <h2>Identifier Checker</h2>
-              <p>Enter one identifier per line.</p>
+              <p>Enter CINs and LLPINs together, one per line.</p>
             </div>
 
             <div className="checker-icon">
@@ -156,27 +189,9 @@ function App() {
             </div>
           </div>
 
-          <div className="tabs">
-            <button
-              type="button"
-              className={type === "CIN" ? "tab active" : "tab"}
-              onClick={() => handleTypeChange("CIN")}
-            >
-              Company CIN
-            </button>
-
-            <button
-              type="button"
-              className={type === "LLPIN" ? "tab active" : "tab"}
-              onClick={() => handleTypeChange("LLPIN")}
-            >
-              LLPIN
-            </button>
-          </div>
-
           <form onSubmit={handleCheck}>
             <label htmlFor="identifier">
-              Enter multiple {type}s
+              Enter your identifiers
             </label>
 
             <textarea
@@ -184,22 +199,21 @@ function App() {
               className="identifier-textarea"
               value={input}
               onChange={(event) => {
-                setInput(event.target.value);
+                setInput(event.target.value.toUpperCase());
                 setResults([]);
                 setCopiedIndex(null);
               }}
               placeholder={
-                type === "CIN"
-                  ? "L17110MH1973PLC019786\nU74999DL2020PTC123456"
-                  : "AAA1234\nAAB1234"
+                "L17110MH1973PLC019786\nAAA-1234\nINVALID123"
               }
-              rows={5}
+              rows={6}
               spellCheck={false}
               autoComplete="off"
             />
 
             <p className="hint">
-              One {type} per line. Empty lines are ignored.
+              One identifier per line. CINs and LLPINs are detected
+              automatically. Empty lines are ignored.
             </p>
 
             <div className="utility-actions">
@@ -232,6 +246,13 @@ function App() {
             </button>
           </form>
 
+          <p className="mca-disclaimer">
+            <ShieldCheck size={16} />
+            Format validation only. This application does not verify
+            official MCA registration or the current legal status
+            of a company or LLP.
+          </p>
+
           {results.length > 0 && (
             <section className="batch-results" aria-live="polite">
               <div className="summary-heading">
@@ -263,15 +284,13 @@ function App() {
 
               <div className="result-list">
                 {results.map((item, index) => {
-                  const cinResult =
-  item.type === "CIN"
-    ? (item.result as ReturnType<typeof validateCIN>)
-    : null;
+                  const cinResult = cinResultFor(item);
+                  const llpinResult = llpinResultFor(item);
 
-const llpinResult =
-  item.type === "LLPIN"
-    ? (item.result as ReturnType<typeof validateLLPIN>)
-    : null;
+                  const collapsedReason = getCollapsedErrorReason(
+                    item.result.isValid,
+                    item.result.message
+                  );
 
                   return (
                     <details
@@ -292,6 +311,16 @@ const llpinResult =
                         <span className="result-number">
                           <strong>{item.number}</strong>
                           <small>{item.type}</small>
+                          {collapsedReason && (
+                            <small className="collapsed-error">
+                              {collapsedReason}
+                            </small>
+                          )}
+                          {item.duplicate && (
+                            <small className="duplicate-warning">
+                              Duplicate entry
+                            </small>
+                          )}
                         </span>
 
                         <span
@@ -314,7 +343,14 @@ const llpinResult =
                           {item.result.message}
                         </p>
 
-                        {item.result.isValid && cinResult && (
+                        {item.duplicate && (
+                          <p className="duplicate-warning">
+                            This identifier has appeared earlier in
+                            the submitted list.
+                          </p>
+                        )}
+
+                        {cinResult && (
                           <div className="details">
                             <h4>Extracted CIN Information</h4>
 
@@ -331,23 +367,17 @@ const llpinResult =
 
                               <div className="detail-item">
                                 <span>State</span>
-                                <strong>
-                                  {cinResult.stateName ?? "Not verified"}
-                                </strong>
+                                <strong>{cinResult.stateName}</strong>
                               </div>
 
                               <div className="detail-item">
                                 <span>Incorporation year</span>
-                                <strong>
-                                  {cinResult.incorporationYear}
-                                </strong>
+                                <strong>{cinResult.incorporationYear}</strong>
                               </div>
 
                               <div className="detail-item">
                                 <span>Company type</span>
-                                <strong>
-                                  {cinResult.companyTypeName}
-                                </strong>
+                                <strong>{cinResult.companyTypeName}</strong>
                               </div>
 
                               <div className="detail-item">
@@ -362,27 +392,33 @@ const llpinResult =
 
                               <div className="detail-item">
                                 <span>Registration number</span>
-                                <strong>
-                                  {cinResult.registrationNumber}
-                                </strong>
+                                <strong>{cinResult.registrationNumber}</strong>
                               </div>
                             </div>
                           </div>
                         )}
 
-                        {item.result.isValid && llpinResult && (
+                        {llpinResult && (
                           <div className="details">
                             <h4>LLPIN Information</h4>
 
-                            <div className="detail-item">
-                              <span>Entity type</span>
-                              <strong>Limited Liability Partnership</strong>
+                            <div className="details-grid">
+                              <div className="detail-item">
+                                <span>Entity type</span>
+                                <strong>
+                                  Limited Liability Partnership
+                                </strong>
+                              </div>
+
+                              <div className="detail-item">
+                                <span>Identifier format</span>
+                                <strong>AAA-1234</strong>
+                              </div>
                             </div>
 
                             <div className="unavailable-details">
                               <strong>
-                                Details not contained in the assumed
-                                LLPIN format:
+                                Details not contained in this LLPIN format:
                               </strong>
 
                               <ul>
@@ -395,14 +431,6 @@ const llpinResult =
                             </div>
                           </div>
                         )}
-
-                        <div className="verification-note">
-                          <ShieldCheck size={16} />
-                          <span>
-                            Format validation only. Official MCA
-                            registration has not been verified.
-                          </span>
-                        </div>
 
                         <button
                           type="button"
@@ -441,8 +469,7 @@ const llpinResult =
             </div>
             <h3>Bulk validation</h3>
             <p>
-              Validate multiple identifiers together,
-              one number per line.
+              Validate CINs and LLPINs together, one number per line.
             </p>
           </div>
 
@@ -452,8 +479,7 @@ const llpinResult =
             </div>
             <h3>Detailed breakdown</h3>
             <p>
-              View available information extracted from
-              structurally valid identifiers.
+              View available information extracted from valid formats.
             </p>
           </div>
 
@@ -463,8 +489,7 @@ const llpinResult =
             </div>
             <h3>Transparent results</h3>
             <p>
-              Unavailable information is clearly identified
-              instead of being guessed.
+              Unavailable information is identified instead of guessed.
             </p>
           </div>
         </section>
@@ -476,13 +501,7 @@ const llpinResult =
           <strong>FileSure</strong>
         </div>
 
-        <p>Corporate Identifier Checker</p>
-
-        <p className="footer-note">
-          This application checks identifier formats only.
-          It does not provide official MCA verification.
-        </p>
-
+        <p>CIN &amp; LLPIN Checker</p>
         <span>© 2026 FileSure. All rights reserved.</span>
       </footer>
     </div>

@@ -21,4 +21,13 @@ describe("CIN Checker", () => {
     expect(validateCIN("L17110MH1973PLC019786").isValid)
       .toBe(true);
   });
+
+  it("should reject a CIN with a future incorporation year", () => {
+    const futureYear = new Date().getFullYear() + 1;
+    const cin = `L17110MH${futureYear}PLC019786`;
+
+    expect(validateCIN(cin).isValid).toBe(false);
+    expect(validateCIN(cin).message)
+      .toBe("Incorporation year cannot be in the future.");
+  });
 });

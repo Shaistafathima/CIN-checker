@@ -85,27 +85,59 @@ export function validateCIN(input: string): CINResult {
   const registrationNumber = cin.slice(15, 21);
 
   if (!["L", "U"].includes(listingCode)) {
-    return { cin, isValid: false, message: "Invalid listing-status code. Expected L or U." };
+    return {
+      cin,
+      isValid: false,
+      message: "Invalid listing-status code. Expected L or U.",
+    };
   }
 
   if (!/^\d{5}$/.test(industryCode)) {
-    return { cin, isValid: false, message: "Industry code must contain exactly 5 digits." };
+    return {
+      cin,
+      isValid: false,
+      message: "Industry code must contain exactly 5 digits.",
+    };
   }
 
   if (!STATE_NAMES[stateCode]) {
-    return { cin, isValid: false, message: `Unrecognised state/jurisdiction code: ${stateCode}.` };
+    return {
+      cin,
+      isValid: false,
+      message: `Unrecognised state/jurisdiction code: ${stateCode}.`,
+    };
   }
 
   if (!/^\d{4}$/.test(incorporationYear)) {
-    return { cin, isValid: false, message: "Incorporation year must contain exactly 4 digits." };
+    return {
+      cin,
+      isValid: false,
+      message: "Incorporation year must contain exactly 4 digits.",
+    };
+  }
+
+  if (Number(incorporationYear) > new Date().getFullYear()) {
+    return {
+      cin,
+      isValid: false,
+      message: "Incorporation year cannot be in the future.",
+    };
   }
 
   if (!/^[A-Z]{3}$/.test(companyType)) {
-    return { cin, isValid: false, message: "Company type code must contain 3 letters." };
+    return {
+      cin,
+      isValid: false,
+      message: "Company type code must contain 3 letters.",
+    };
   }
 
   if (!/^\d{6}$/.test(registrationNumber)) {
-    return { cin, isValid: false, message: "Registration number must contain exactly 6 digits." };
+    return {
+      cin,
+      isValid: false,
+      message: "Registration number must contain exactly 6 digits.",
+    };
   }
 
   return {

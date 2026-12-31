@@ -4,15 +4,19 @@ import { normalizeLLPIN, validateLLPIN } from "../utils/llpinValidator";
 
 describe("LLPIN Validator", () => {
   it("should convert lowercase input to uppercase", () => {
-    expect(normalizeLLPIN("aab1234")).toBe("AAB1234");
+    expect(normalizeLLPIN("aab-1234")).toBe("AAB-1234");
   });
 
-  it("should accept a seven-character alphanumeric LLPIN", () => {
-    expect(validateLLPIN("AAB1234").isValid).toBe(true);
+  it("should accept the AAA-1234 format", () => {
+    expect(validateLLPIN("AAA-1234").isValid).toBe(true);
+  });
+
+  it("should reject LLPIN input without a hyphen", () => {
+    expect(validateLLPIN("AAB1234").isValid).toBe(false);
   });
 
   it("should reject an invalid LLPIN format", () => {
-    expect(validateLLPIN("ABC123").isValid).toBe(false);
+    expect(validateLLPIN("ABC-123").isValid).toBe(false);
   });
 
   it("should reject empty input", () => {
