@@ -2,92 +2,124 @@
 export interface CINResult {
   cin: string;
   isValid: boolean;
+  message: string;
   listingStatus?: string;
   industryCode?: string;
   stateCode?: string;
+  stateName?: string;
   incorporationYear?: string;
   companyType?: string;
+  companyTypeName?: string;
   registrationNumber?: string;
-  message: string;
 }
+
+const STATE_NAMES: Record<string, string> = {
+  AN: "Andaman and Nicobar Islands",
+  AP: "Andhra Pradesh",
+  AR: "Arunachal Pradesh",
+  AS: "Assam",
+  BR: "Bihar",
+  CH: "Chandigarh",
+  CG: "Chhattisgarh",
+  DD: "Daman and Diu (historical code)",
+  DL: "Delhi",
+  DN: "Dadra and Nagar Haveli (historical code)",
+  GA: "Goa",
+  GJ: "Gujarat",
+  HP: "Himachal Pradesh",
+  HR: "Haryana",
+  JH: "Jharkhand",
+  JK: "Jammu and Kashmir",
+  KA: "Karnataka",
+  KL: "Kerala",
+  LA: "Ladakh",
+  LD: "Lakshadweep",
+  MH: "Maharashtra",
+  ML: "Meghalaya",
+  MN: "Manipur",
+  MP: "Madhya Pradesh",
+  MZ: "Mizoram",
+  NL: "Nagaland",
+  OD: "Odisha",
+  PB: "Punjab",
+  PY: "Puducherry",
+  RJ: "Rajasthan",
+  SK: "Sikkim",
+  TN: "Tamil Nadu",
+  TR: "Tripura",
+  TS: "Telangana",
+  UK: "Uttarakhand",
+  UP: "Uttar Pradesh",
+  WB: "West Bengal",
+};
+
+const COMPANY_TYPES: Record<string, string> = {
+  PLC: "Public Limited Company",
+  PTC: "Private Limited Company",
+};
 
 export function normalizeCIN(input: string): string {
   return input.trim().toUpperCase().replace(/\s+/g, "");
 }
 
-const VALID_STATE_CODES = [
-  "AN", "AP", "AR", "AS", "BR", "CH", "CG", "DD",
-  "DL", "DN", "GA", "GJ", "HP", "HR", "JH", "JK",
-  "KA", "KL", "LA", "LD", "MH", "ML", "MN", "MP",
-  "MZ", "NL", "OD", "PB", "PY", "RJ", "SK", "TN",
-  "TR", "TS", "UK", "UP", "WB"
-];
-
-const VALID_LISTING_STATUS = ["L", "U"];
-
-const VALID_COMPANY_TYPES = [
-  "PLC", "PTC", "GOI", "NPL"
-];
-
 export function validateCIN(input: string): CINResult {
   const cin = normalizeCIN(input);
 
   if (!cin) {
-    return {
-      cin,
-      isValid: false,
-      message: "Please enter a CIN."
-    };
+    return { cin, isValid: false, message: "Empty input." };
   }
 
   if (cin.length !== 21) {
     return {
       cin,
       isValid: false,
-      message: "CIN must contain exactly 21 characters."
+      message: `Expected 21 characters; received ${cin.length}.`,
     };
   }
 
-  const listingStatus = cin[0];
+  const listingCode = cin[0];
   const industryCode = cin.slice(1, 6);
   const stateCode = cin.slice(6, 8);
   const incorporationYear = cin.slice(8, 12);
   const companyType = cin.slice(12, 15);
   const registrationNumber = cin.slice(15, 21);
 
-  if (!VALID_LISTING_STATUS.includes(listingStatus)) {
-    return { cin, isValid: false, message: "Invalid listing status." };
+  if (!["L", "U"].includes(listingCode)) {
+    return { cin, isValid: false, message: "Invalid listing-status code. Expected L or U." };
   }
 
   if (!/^\d{5}$/.test(industryCode)) {
-    return { cin, isValid: false, message: "Invalid industry code format." };
+    return { cin, isValid: false, message: "Industry code must contain exactly 5 digits." };
   }
 
-  if (!VALID_STATE_CODES.includes(stateCode)) {
-    return { cin, isValid: false, message: "Invalid state code." };
+  if (!STATE_NAMES[stateCode]) {
+    return { cin, isValid: false, message: `Unrecognised state/jurisdiction code: ${stateCode}.` };
   }
 
   if (!/^\d{4}$/.test(incorporationYear)) {
-    return { cin, isValid: false, message: "Invalid incorporation year." };
+    return { cin, isValid: false, message: "Incorporation year must contain exactly 4 digits." };
   }
 
-  if (!VALID_COMPANY_TYPES.includes(companyType)) {
-    return { cin, isValid: false, message: "Invalid company type." };
+  if (!/^[A-Z]{3}$/.test(companyType)) {
+    return { cin, isValid: false, message: "Company type code must contain 3 letters." };
   }
 
   if (!/^\d{6}$/.test(registrationNumber)) {
-    return { cin, isValid: false, message: "Invalid registration number format." };
+    return { cin, isValid: false, message: "Registration number must contain exactly 6 digits." };
   }
 
   return {
     cin,
     isValid: true,
-    listingStatus: listingStatus === "L" ? "Listed" : "Unlisted",
+    message: "CIN structure is valid. MCA registration has not been verified.",
+    listingStatus: listingCode === "L" ? "Listed" : "Unlisted",
     industryCode,
     stateCode,
+    stateName: STATE_NAMES[stateCode],
     incorporationYear,
     companyType,
+    companyTypeName:
+      COMPANY_TYPES[companyType] ?? "Full meaning not verified",
     registrationNumber,
-    message: "CIN structure is valid. Official registration has not been verified."
   };
 }
